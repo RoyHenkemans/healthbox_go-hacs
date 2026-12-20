@@ -1,0 +1,796 @@
+diff --git a/README.md b/README.md
+index 7f272de..197f817 100644
+--- a/README.md
++++ b/README.md
+@@ -17,14 +17,15 @@ API key.
+ - Wi-Fi signal/status, uptime, firmware and CO2 diagnostics
+ - Normal ventilation level (10–50%)
+ - Eco, Health and Intensive profiles
+-- Manual ventilation with percentage and duration up to 10 hours
++- Manual ventilation (10–200%, including boost above 100%) with duration up to 12 hours
++- Boost preset and binary sensor for boost status
+ - CO2 threshold (500–2000 ppm) and humidity sensitivity
+ - Breeze mode and temperature threshold
+ - Extra quiet mode, reduction and daily start/end times
+ 
+ ## Installation
+ 
+-Version 0.1.2 requires Home Assistant 2026.8 or later for `UnitOfRatio`.
++Version 0.1.3 requires Home Assistant 2026.8 or later for `UnitOfRatio`.
+ 
+ ### HACS custom repository
+ 
+@@ -64,7 +65,7 @@ action: healthbox_go.set_manual_override
+ data:
+   device_id: YOUR_DEVICE_ID
+   percentage: 50
+-  duration: 600
++  duration: 900
+ ```
+ 
+ Turn the fan entity off to stop the override, or use:
+@@ -75,7 +76,46 @@ data:
+   device_id: YOUR_DEVICE_ID
+ ```
+ 
+-`duration` is measured in seconds and accepts 60–36000 (up to 10 hours).
++`duration` is required. In the action editor select a duration from the
++dropdown (default 15 minutes). YAML accepts the same duration in seconds:
++5–60 minutes in 5-minute steps, then 2–12 hours in hourly steps.
++Zero, omitted, out-of-range and nonstandard durations are rejected.
++
++### Boost and humidity automations
++
++The manual override action accepts 10–200%. Levels above 100% activate boost.
++The maximum boost level is 200%. The fan's standard percentage remains 0–100;
++select its **Boost** preset for 200% for the fixed default of 15 minutes.
++Use the manual override action for a different boost level or duration.
++The **Boost active** binary sensor reports whether the device has an active
++override above 100%. The **Manual override remaining** sensor exposes remaining
++seconds and **Current ventilation level** reports actual ventilation, including
++values above 100%.
++
++Example: boost for 15 minutes once relative humidity crosses 70%. Replace the
++example entity and device ID with the actual IDs of the same Healthbox in HA.
++
++```yaml
++alias: Bathroom ventilation boost
++triggers:
++  - trigger: numeric_state
++    entity_id: sensor.healthbox_go_relative_humidity
++    above: 70
++    for:
++      minutes: 1
++actions:
++  - action: healthbox_go.set_manual_override
++    data:
++      device_id: YOUR_DEVICE_ID
++      percentage: 200
++      duration: 900
++mode: single
++```
++
++The device ends the override automatically. A numeric-state trigger fires when
++the threshold is crossed, not repeatedly while humidity stays above it.
++The existing relative humidity sensor keeps its unique ID.
++Integration version 0.1.3 continues to use library version 0.1.2.
+ 
+ ## Local API endpoints used
+ 
+diff --git a/custom_components/healthbox_go/__init__.py b/custom_components/healthbox_go/__init__.py
+index c06969c..bedc231 100644
+--- a/custom_components/healthbox_go/__init__.py
++++ b/custom_components/healthbox_go/__init__.py
+@@ -12,7 +12,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
+ from homeassistant.helpers.aiohttp_client import async_get_clientsession
+ 
+ from .api import HealthboxGoApi, HealthboxGoError
+-from .const import DOMAIN, PLATFORMS
++from .const import DOMAIN, MAX_MANUAL_PERCENTAGE, PLATFORMS, parse_manual_duration
+ from .coordinator import HealthboxGoCoordinator
+ 
+ HealthboxGoConfigEntry = ConfigEntry[HealthboxGoCoordinator]
+@@ -83,8 +83,8 @@ async def _async_register_services(hass: HomeAssistant) -> None:
+         schema=vol.Schema(
+             {
+                 vol.Required("device_id"): str,
+-                vol.Required("percentage"): vol.All(vol.Coerce(float), vol.Range(min=10, max=100)),
+-                vol.Required("duration"): vol.All(vol.Coerce(int), vol.Range(min=60, max=36000)),
++                vol.Required("percentage"): vol.All(vol.Coerce(float), vol.Range(min=10, max=MAX_MANUAL_PERCENTAGE)),
++                vol.Required("duration"): vol.Coerce(parse_manual_duration),
+             }
+         ),
+     )
+diff --git a/custom_components/healthbox_go/binary_sensor.py b/custom_components/healthbox_go/binary_sensor.py
+index 0988165..acf04ca 100644
+--- a/custom_components/healthbox_go/binary_sensor.py
++++ b/custom_components/healthbox_go/binary_sensor.py
+@@ -13,7 +13,7 @@ from homeassistant.components.binary_sensor import (
+ from homeassistant.helpers.entity import EntityCategory
+ 
+ from .entity import HealthboxGoEntity
+-from .helpers import constellation_index_value, room_value
++from .helpers import boost_active, constellation_index_value, room_value
+ 
+ 
+ @dataclass(frozen=True, kw_only=True)
+@@ -22,6 +22,11 @@ class HealthboxBinaryDescription(BinarySensorEntityDescription):
+ 
+ 
+ BINARY_SENSORS = (
++    HealthboxBinaryDescription(
++        key="boost_active",
++        translation_key="boost_active",
++        value_fn=boost_active,
++    ),
+     HealthboxBinaryDescription(
+         key="manual_override",
+         translation_key="manual_override",
+diff --git a/custom_components/healthbox_go/const.py b/custom_components/healthbox_go/const.py
+index 24cf741..3e4bce9 100644
+--- a/custom_components/healthbox_go/const.py
++++ b/custom_components/healthbox_go/const.py
+@@ -19,6 +19,24 @@ PLATFORMS = [
+ DEFAULT_SCAN_INTERVAL = timedelta(seconds=15)
+ REQUEST_TIMEOUT = 10
+ 
++MAX_MANUAL_PERCENTAGE = 200
++BOOST_PRESET = "Boost"
++DEFAULT_MANUAL_DURATION = 15 * 60
++MAX_MANUAL_DURATION = 12 * 60 * 60
++MANUAL_DURATIONS = (
++    *range(5 * 60, 60 * 60 + 1, 5 * 60),
++    *range(2 * 60 * 60, MAX_MANUAL_DURATION + 1, 60 * 60),
++)
++
++
++def parse_manual_duration(value: object) -> int:
++    """Require one of the finite duration options in seconds."""
++    if isinstance(value, str) and value.isdecimal():
++        value = int(value)
++    if type(value) is not int or value not in MANUAL_DURATIONS:
++        raise ValueError("Duration must be 5–60 minutes in 5-minute steps or 1–12 hours in hourly steps")
++    return value
++
+ PROFILE_TO_API = {"Eco": 0, "Health": 1, "Intensive": 2}
+ API_TO_PROFILE = {value: key for key, value in PROFILE_TO_API.items()}
+ RH_TO_API = {"Low": 1, "Standard": 3, "High": 5}
+diff --git a/custom_components/healthbox_go/fan.py b/custom_components/healthbox_go/fan.py
+index 1616a39..cbe7481 100644
+--- a/custom_components/healthbox_go/fan.py
++++ b/custom_components/healthbox_go/fan.py
+@@ -4,9 +4,16 @@ from __future__ import annotations
+ 
+ from homeassistant.components.fan import FanEntity, FanEntityFeature
+ 
+-from .const import API_TO_PROFILE, PROFILE_TO_API
++from .const import (
++    API_TO_PROFILE,
++    BOOST_PRESET,
++    DEFAULT_MANUAL_DURATION,
++    MAX_MANUAL_PERCENTAGE,
++    PROFILE_TO_API,
++    parse_manual_duration,
++)
+ from .entity import HealthboxGoEntity
+-from .helpers import current_ventilation, normal_ventilation, room_value
++from .helpers import boost_active, current_ventilation, normal_ventilation, room_value
+ 
+ 
+ async def async_setup_entry(hass, entry, async_add_entities) -> None:
+@@ -24,7 +31,7 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
+         | FanEntityFeature.TURN_OFF
+     )
+     _attr_speed_count = 91
+-    _attr_preset_modes = list(PROFILE_TO_API)
++    _attr_preset_modes = [*PROFILE_TO_API, BOOST_PRESET]
+ 
+     def __init__(self, coordinator) -> None:
+         super().__init__(coordinator, "manual_ventilation")
+@@ -40,13 +47,15 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
+         else:
+             value = current_ventilation(self.data)
+         try:
+-            return round(float(value))
++            return max(0, min(100, round(float(value))))
+         except (TypeError, ValueError):
+             return None
+ 
+     @property
+     def preset_mode(self) -> str | None:
+         """Return the automatic profile when no manual override is active."""
++        if boost_active(self.data):
++            return BOOST_PRESET
+         if self.is_on:
+             return None
+         return API_TO_PROFILE.get(room_value(self.data, "profile"))
+@@ -62,9 +71,17 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
+             return
+         if percentage is None:
+             percentage = round(normal_ventilation(self.data) or 30)
+-        # The fan UI uses the device's default manual duration (usually 15 min).
+-        duration = int(room_value(self.data, "boost", "default_timeout", default=900))
+-        duration = max(60, min(36000, duration))
++        # Normal manual ventilation uses the device default when valid.
++        # Never pass an indefinite, invalid or excessive timeout.
++        try:
++            duration = parse_manual_duration(
++                room_value(self.data, "boost", "default_timeout")
++            )
++        except ValueError:
++            duration = DEFAULT_MANUAL_DURATION
++        if percentage > 100:
++            percentage = min(percentage, MAX_MANUAL_PERCENTAGE)
++            duration = DEFAULT_MANUAL_DURATION
+         await self.coordinator.async_write(
+             self.coordinator.api.set_manual_override, percentage, duration
+         )
+@@ -79,7 +96,14 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
+         await self.coordinator.async_write(self.coordinator.api.stop_manual_override)
+ 
+     async def async_set_preset_mode(self, preset_mode: str) -> None:
+-        """Stop a manual override and activate an automatic ventilation profile."""
++        """Activate boost or return to an automatic ventilation profile."""
++        if preset_mode == BOOST_PRESET:
++            await self.coordinator.async_write(
++                self.coordinator.api.set_manual_override,
++                MAX_MANUAL_PERCENTAGE,
++                DEFAULT_MANUAL_DURATION,
++            )
++            return
+         if self.is_on:
+             await self.coordinator.api.stop_manual_override()
+         await self.coordinator.async_write(
+diff --git a/custom_components/healthbox_go/helpers.py b/custom_components/healthbox_go/helpers.py
+index 53582e2..ccc9c23 100644
+--- a/custom_components/healthbox_go/helpers.py
++++ b/custom_components/healthbox_go/helpers.py
+@@ -32,6 +32,29 @@ def room_value(data: dict[str, Any], *path: str, default=None):
+     return nested(data.get("room", {}), *path, default=default)
+ 
+ 
++def relative_humidity(data: dict[str, Any]) -> float | None:
++    """Read the RH sensor, not the absolute humidity sensor (same parameter name)."""
++    value = constellation_index_value(data, "sensor", "1", "humidity")
++    try:
++        humidity = float(value)
++    except (TypeError, ValueError):
++        return None
++    return humidity if 0 <= humidity <= 100 else None
++
++
++def boost_active(data: dict[str, Any]) -> bool | None:
++    """Return whether the device reports a manual level above 100%."""
++    enabled = room_value(data, "boost", "enable")
++    if enabled is None:
++        return None
++    if not enabled:
++        return False
++    try:
++        return float(room_value(data, "boost", "level")) > 100
++    except (TypeError, ValueError):
++        return None
++
++
+ def current_ventilation(data: dict[str, Any]) -> float | None:
+     flow = constellation_value(data, "flow_rate")
+     nominal = room_value(data, "nominal")
+diff --git a/custom_components/healthbox_go/manifest.json b/custom_components/healthbox_go/manifest.json
+index d3a7aa6..a657384 100644
+--- a/custom_components/healthbox_go/manifest.json
++++ b/custom_components/healthbox_go/manifest.json
+@@ -8,5 +8,5 @@
+   "issue_tracker": "https://github.com/RoyHenkemans/healthbox_go-hacs/issues",
+   "name": "Renson Healthbox Go",
+   "requirements": ["renson-healthbox-go==0.1.2"],
+-  "version": "0.1.2"
++  "version": "0.1.3"
+ }
+diff --git a/custom_components/healthbox_go/sensor.py b/custom_components/healthbox_go/sensor.py
+index c639ee3..5841921 100644
+--- a/custom_components/healthbox_go/sensor.py
++++ b/custom_components/healthbox_go/sensor.py
+@@ -27,6 +27,7 @@ from .helpers import (
+     current_ventilation,
+     global_value,
+     nested,
++    relative_humidity,
+     room_value,
+ )
+ 
+@@ -62,7 +63,7 @@ SENSORS = (
+         device_class=SensorDeviceClass.HUMIDITY,
+         native_unit_of_measurement=PERCENTAGE,
+         state_class=SensorStateClass.MEASUREMENT,
+-        value_fn=lambda d: constellation_value(d, "humidity"),
++        value_fn=relative_humidity,
+     ),
+     HealthboxSensorDescription(
+         key="absolute_humidity",
+diff --git a/custom_components/healthbox_go/services.yaml b/custom_components/healthbox_go/services.yaml
+index e0d8edf..fae2c15 100644
+--- a/custom_components/healthbox_go/services.yaml
++++ b/custom_components/healthbox_go/services.yaml
+@@ -1,6 +1,6 @@
+ set_manual_override:
+   name: Set manual override
+-  description: Temporarily set a ventilation percentage.
++  description: Temporarily set ventilation from 10–200% (above 100% is boost).
+   fields:
+     device_id:
+       name: Device
+@@ -15,20 +15,64 @@ set_manual_override:
+       selector:
+         number:
+           min: 10
+-          max: 100
++          max: 200
+           step: 1
+           unit_of_measurement: "%"
+     duration:
+       name: Duration
+-      description: Duration in seconds, up to 10 hours.
++      description: Required duration, from 5 minutes to 12 hours.
+       required: true
+-      default: 600
++      default: "900"
+       selector:
+-        number:
+-          min: 60
+-          max: 36000
+-          step: 60
+-          unit_of_measurement: s
++        select:
++          mode: dropdown
++          options:
++            - label: "5 min"
++              value: "300"
++            - label: "10 min"
++              value: "600"
++            - label: "15 min"
++              value: "900"
++            - label: "20 min"
++              value: "1200"
++            - label: "25 min"
++              value: "1500"
++            - label: "30 min"
++              value: "1800"
++            - label: "35 min"
++              value: "2100"
++            - label: "40 min"
++              value: "2400"
++            - label: "45 min"
++              value: "2700"
++            - label: "50 min"
++              value: "3000"
++            - label: "55 min"
++              value: "3300"
++            - label: "1 h"
++              value: "3600"
++            - label: "2 h"
++              value: "7200"
++            - label: "3 h"
++              value: "10800"
++            - label: "4 h"
++              value: "14400"
++            - label: "5 h"
++              value: "18000"
++            - label: "6 h"
++              value: "21600"
++            - label: "7 h"
++              value: "25200"
++            - label: "8 h"
++              value: "28800"
++            - label: "9 h"
++              value: "32400"
++            - label: "10 h"
++              value: "36000"
++            - label: "11 h"
++              value: "39600"
++            - label: "12 h"
++              value: "43200"
+ 
+ stop_manual_override:
+   name: Stop manual override
+diff --git a/custom_components/healthbox_go/strings.json b/custom_components/healthbox_go/strings.json
+index 26219a8..9232ee3 100644
+--- a/custom_components/healthbox_go/strings.json
++++ b/custom_components/healthbox_go/strings.json
+@@ -27,7 +27,8 @@
+       "co2_calibration_error": {"name": "CO₂ calibration problem"},
+       "co2_error": {"name": "CO₂ sensor problem"},
+       "co2_flash_error": {"name": "CO₂ memory problem"},
+-      "manual_override": {"name": "Manual override"}
++      "manual_override": {"name": "Manual override"},
++      "boost_active": {"name": "Boost active"}
+     },
+     "button": {"stop_manual_override": {"name": "Stop manual override"}},
+     "fan": {"manual_ventilation": {"name": "Manual ventilation"}},
+@@ -79,11 +80,11 @@
+   },
+   "services": {
+     "set_manual_override": {
+-      "description": "Temporarily set a ventilation percentage.",
++      "description": "Temporarily set ventilation from 10–200% (above 100% is boost).",
+       "fields": {
+         "device_id": {"description": "Healthbox Go device.", "name": "Device"},
+-        "duration": {"description": "Duration in seconds (60–36000).", "name": "Duration"},
+-        "percentage": {"description": "Ventilation percentage (10–100).", "name": "Percentage"}
++        "duration": {"description": "Required duration (5–60 minutes in 5-minute steps, then 1–12 hours in hourly steps).", "name": "Duration"},
++        "percentage": {"description": "Ventilation percentage (10–200). Values above 100 activate boost.", "name": "Percentage"}
+       },
+       "name": "Set manual override"
+     },
+diff --git a/custom_components/healthbox_go/translations/en.json b/custom_components/healthbox_go/translations/en.json
+index 1f45e08..9232ee3 100644
+--- a/custom_components/healthbox_go/translations/en.json
++++ b/custom_components/healthbox_go/translations/en.json
+@@ -10,9 +10,88 @@
+       "invalid_device": "The device did not return valid Healthbox Go information."
+     },
+     "step": {
+-      "reconfigure": {"data": {"host": "Host or IP address"}, "description": "Enter the new local address of this Healthbox Go.", "title": "Reconfigure Healthbox Go"},
+-      "user": {"data": {"host": "Host or IP address"}, "description": "Enter the local IP address or hostname of the Healthbox Go.", "title": "Add Renson Healthbox Go"}
++      "reconfigure": {
++        "data": {"host": "Host or IP address"},
++        "description": "Enter the new local address of this Healthbox Go.",
++        "title": "Reconfigure Healthbox Go"
++      },
++      "user": {
++        "data": {"host": "Host or IP address"},
++        "description": "Enter the local IP address or hostname of the Healthbox Go.",
++        "title": "Add Renson Healthbox Go"
++      }
++    }
++  },
++  "entity": {
++    "binary_sensor": {
++      "co2_calibration_error": {"name": "CO₂ calibration problem"},
++      "co2_error": {"name": "CO₂ sensor problem"},
++      "co2_flash_error": {"name": "CO₂ memory problem"},
++      "manual_override": {"name": "Manual override"},
++      "boost_active": {"name": "Boost active"}
++    },
++    "button": {"stop_manual_override": {"name": "Stop manual override"}},
++    "fan": {"manual_ventilation": {"name": "Manual ventilation"}},
++    "number": {
++      "breeze_threshold": {"name": "Breeze temperature threshold"},
++      "co2_threshold": {"name": "CO₂ threshold"},
++      "normal_ventilation": {"name": "Normal ventilation level"},
++      "silent_reduction": {"name": "Extra quiet reduction"}
++    },
++    "select": {
++      "profile": {"name": "Ventilation profile", "state": {"Eco": "Eco", "Health": "Health", "Intensive": "Intensive"}},
++      "rh_sensitivity": {"name": "Humidity sensitivity", "state": {"High": "High", "Low": "Low", "Standard": "Standard"}}
++    },
++    "sensor": {
++      "absolute_humidity": {"name": "Absolute humidity"},
++      "co2": {"name": "CO₂"},
++      "configured": {"name": "Configured state"},
++      "firmware": {"name": "Firmware"},
++      "manual_remaining": {"name": "Manual override remaining"},
++      "relative_humidity": {"name": "Relative humidity"},
++      "temperature": {"name": "Temperature"},
++      "trigger": {
++        "name": "Ventilation reason",
++        "state": {
++          "normal": "Normal ventilation",
++          "manual": "Manual ventilation",
++          "co2": "CO₂",
++          "humidity": "Humidity",
++          "voc": "VOC",
++          "breeze": "Breeze",
++          "silent": "Extra quiet mode",
++          "other": "Other"
++        }
++      },
++      "uptime": {"name": "Uptime"},
++      "ventilation": {"name": "Current ventilation level"},
++      "voc_index": {"name": "VOC index"},
++      "wifi_rssi": {"name": "Wi-Fi signal"},
++      "wifi_status": {"name": "Wi-Fi status"}
++    },
++    "switch": {
++      "breeze": {"name": "Breeze"},
++      "silent": {"name": "Extra quiet mode"}
++    },
++    "time": {
++      "silent_end": {"name": "Extra quiet end"},
++      "silent_start": {"name": "Extra quiet start"}
++    }
++  },
++  "services": {
++    "set_manual_override": {
++      "description": "Temporarily set ventilation from 10–200% (above 100% is boost).",
++      "fields": {
++        "device_id": {"description": "Healthbox Go device.", "name": "Device"},
++        "duration": {"description": "Required duration (5–60 minutes in 5-minute steps, then 1–12 hours in hourly steps).", "name": "Duration"},
++        "percentage": {"description": "Ventilation percentage (10–200). Values above 100 activate boost.", "name": "Percentage"}
++      },
++      "name": "Set manual override"
++    },
++    "stop_manual_override": {
++      "description": "Stop the active manual ventilation override.",
++      "fields": {"device_id": {"description": "Healthbox Go device.", "name": "Device"}},
++      "name": "Stop manual override"
+     }
+   }
+ }
+-
+diff --git a/custom_components/healthbox_go/translations/nl.json b/custom_components/healthbox_go/translations/nl.json
+index 71cd131..957b8c3 100644
+--- a/custom_components/healthbox_go/translations/nl.json
++++ b/custom_components/healthbox_go/translations/nl.json
+@@ -10,37 +10,104 @@
+       "invalid_device": "Het apparaat gaf geen geldige Healthbox Go-informatie terug."
+     },
+     "step": {
+-      "reconfigure": {"data": {"host": "Hostnaam of IP-adres"}, "description": "Vul het nieuwe lokale adres van deze Healthbox Go in.", "title": "Healthbox Go herconfigureren"},
+-      "user": {"data": {"host": "Hostnaam of IP-adres"}, "description": "Vul het lokale IP-adres of de hostnaam van de Healthbox Go in.", "title": "Renson Healthbox Go toevoegen"}
++      "reconfigure": {
++        "data": {
++          "host": "Hostnaam of IP-adres"
++        },
++        "description": "Vul het nieuwe lokale adres van deze Healthbox Go in.",
++        "title": "Healthbox Go herconfigureren"
++      },
++      "user": {
++        "data": {
++          "host": "Hostnaam of IP-adres"
++        },
++        "description": "Vul het lokale IP-adres of de hostnaam van de Healthbox Go in.",
++        "title": "Renson Healthbox Go toevoegen"
++      }
+     }
+   },
+   "entity": {
+     "binary_sensor": {
+-      "co2_calibration_error": {"name": "CO₂-kalibratieprobleem"},
+-      "co2_error": {"name": "CO₂-sensorprobleem"},
+-      "co2_flash_error": {"name": "CO₂-geheugenprobleem"},
+-      "manual_override": {"name": "Handmatige override"}
++      "co2_calibration_error": {
++        "name": "CO₂-kalibratieprobleem"
++      },
++      "co2_error": {
++        "name": "CO₂-sensorprobleem"
++      },
++      "co2_flash_error": {
++        "name": "CO₂-geheugenprobleem"
++      },
++      "manual_override": {
++        "name": "Handmatige override"
++      },
++      "boost_active": {
++        "name": "Boost actief"
++      }
++    },
++    "button": {
++      "stop_manual_override": {
++        "name": "Handmatige override stoppen"
++      }
++    },
++    "fan": {
++      "manual_ventilation": {
++        "name": "Handmatige ventilatie"
++      }
+     },
+-    "button": {"stop_manual_override": {"name": "Handmatige override stoppen"}},
+-    "fan": {"manual_ventilation": {"name": "Handmatige ventilatie"}},
+     "number": {
+-      "breeze_threshold": {"name": "Breeze-temperatuurgrens"},
+-      "co2_threshold": {"name": "CO₂-grenswaarde"},
+-      "normal_ventilation": {"name": "Normaal ventilatieniveau"},
+-      "silent_reduction": {"name": "Extra stille reductie"}
++      "breeze_threshold": {
++        "name": "Breeze-temperatuurgrens"
++      },
++      "co2_threshold": {
++        "name": "CO₂-grenswaarde"
++      },
++      "normal_ventilation": {
++        "name": "Normaal ventilatieniveau"
++      },
++      "silent_reduction": {
++        "name": "Extra stille reductie"
++      }
+     },
+     "select": {
+-      "profile": {"name": "Ventilatieprofiel", "state": {"Eco": "Eco", "Health": "Gezondheid", "Intensive": "Intens"}},
+-      "rh_sensitivity": {"name": "Vochtgevoeligheid", "state": {"High": "Hoog", "Low": "Laag", "Standard": "Standaard"}}
++      "profile": {
++        "name": "Ventilatieprofiel",
++        "state": {
++          "Eco": "Eco",
++          "Health": "Gezondheid",
++          "Intensive": "Intens"
++        }
++      },
++      "rh_sensitivity": {
++        "name": "Vochtgevoeligheid",
++        "state": {
++          "High": "Hoog",
++          "Low": "Laag",
++          "Standard": "Standaard"
++        }
++      }
+     },
+     "sensor": {
+-      "absolute_humidity": {"name": "Absolute luchtvochtigheid"},
+-      "co2": {"name": "CO₂"},
+-      "configured": {"name": "Configuratiestatus"},
+-      "firmware": {"name": "Firmware"},
+-      "manual_remaining": {"name": "Resterende handmatige override"},
+-      "relative_humidity": {"name": "Relatieve luchtvochtigheid"},
+-      "temperature": {"name": "Temperatuur"},
++      "absolute_humidity": {
++        "name": "Absolute luchtvochtigheid"
++      },
++      "co2": {
++        "name": "CO₂"
++      },
++      "configured": {
++        "name": "Configuratiestatus"
++      },
++      "firmware": {
++        "name": "Firmware"
++      },
++      "manual_remaining": {
++        "name": "Resterende handmatige override"
++      },
++      "relative_humidity": {
++        "name": "Relatieve luchtvochtigheid"
++      },
++      "temperature": {
++        "name": "Temperatuur"
++      },
+       "trigger": {
+         "name": "Ventilatiereden",
+         "state": {
+@@ -54,19 +121,67 @@
+           "other": "Overig"
+         }
+       },
+-      "uptime": {"name": "Bedrijfstijd"},
+-      "ventilation": {"name": "Actueel ventilatieniveau"},
+-      "voc_index": {"name": "VOC-index"},
+-      "wifi_rssi": {"name": "Wi-Fi-signaal"},
+-      "wifi_status": {"name": "Wi-Fi-status"}
++      "uptime": {
++        "name": "Bedrijfstijd"
++      },
++      "ventilation": {
++        "name": "Actueel ventilatieniveau"
++      },
++      "voc_index": {
++        "name": "VOC-index"
++      },
++      "wifi_rssi": {
++        "name": "Wi-Fi-signaal"
++      },
++      "wifi_status": {
++        "name": "Wi-Fi-status"
++      }
+     },
+     "switch": {
+-      "breeze": {"name": "Breeze"},
+-      "silent": {"name": "Extra stille modus"}
++      "breeze": {
++        "name": "Breeze"
++      },
++      "silent": {
++        "name": "Extra stille modus"
++      }
+     },
+     "time": {
+-      "silent_end": {"name": "Extra stil einde"},
+-      "silent_start": {"name": "Extra stil begin"}
++      "silent_end": {
++        "name": "Extra stil einde"
++      },
++      "silent_start": {
++        "name": "Extra stil begin"
++      }
++    }
++  },
++  "services": {
++    "set_manual_override": {
++      "name": "Tijdelijke ventilatie instellen",
++      "description": "Stel de ventilatie tijdelijk in op 10–200% (boven 100% is boost).",
++      "fields": {
++        "device_id": {
++          "name": "Apparaat",
++          "description": "Healthbox Go-apparaat."
++        },
++        "percentage": {
++          "name": "Percentage",
++          "description": "Ventilatieniveau (10–200). Boven 100 wordt boost ingeschakeld."
++        },
++        "duration": {
++          "name": "Duur",
++          "description": "Verplichte duur (5–60 minuten in stappen van 5 minuten, daarna 1–12 uur in stappen van een uur)."
++        }
++      }
++    },
++    "stop_manual_override": {
++      "name": "Tijdelijke ventilatie stoppen",
++      "description": "Stop de actieve handmatige ventilatie.",
++      "fields": {
++        "device_id": {
++          "name": "Apparaat",
++          "description": "Healthbox Go-apparaat."
++        }
++      }
+     }
+   }
+ }
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 23f8350..3794e32 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -27,6 +27,22 @@ async def test_write_mappings() -> None:
+         {"enable": True, "level": 50.0, "timeout": 600, "remaining": 0},
+     )
+ 
++    await api.set_manual_override(200, 900)
++    api.put.assert_awaited_with(
++        "/v1/decision/room/boost",
++        {"enable": True, "level": 200.0, "timeout": 900, "remaining": 0},
++    )
++    await api.set_manual_override(200, 43200)
++    api.put.assert_awaited_with(
++        "/v1/decision/room/boost",
++        {"enable": True, "level": 200.0, "timeout": 43200, "remaining": 0},
++    )
++    await api.stop_manual_override()
++    api.put.assert_awaited_with(
++        "/v1/decision/room/boost",
++        {"enable": False, "level": 0.0, "timeout": 0, "remaining": 0},
++    )
++
+     await api.set_rh_sensitivity(5)
+     api.put.assert_awaited_with(
+         "/v1/decision/room/sensor_presets",
+diff --git a/tests/test_automation_values.py b/tests/test_automation_values.py
+new file mode 100644
+index 0000000..4d4c1c0
+--- /dev/null
++++ b/tests/test_automation_values.py
+@@ -0,0 +1,37 @@
++"""Regression tests for humidity and boost automation states."""
++
++import pytest
++
++pytest.importorskip("homeassistant")
++
++from custom_components.healthbox_go.const import MANUAL_DURATIONS, parse_manual_duration
++from custom_components.healthbox_go.helpers import boost_active, relative_humidity
++
++
++def test_relative_humidity_uses_rh_not_ah():
++    data = {"constellation": {"sensor": {
++        "2": {"parameter": {"humidity": {"value": 12}}},
++        "1": {"parameter": {"humidity": {"value": 75}}},
++    }}}
++    assert relative_humidity(data) == 75
++    del data["constellation"]["sensor"]["1"]
++    assert relative_humidity(data) is None
++
++
++def test_boost_active():
++    assert boost_active({"room": {"boost": {"enable": True, "level": 120}}}) is True
++    assert boost_active({"room": {"boost": {"enable": True, "level": 100}}}) is False
++    assert boost_active({"room": {"boost": {"enable": False, "level": 120}}}) is False
++    assert boost_active({"room": {"boost": {"enable": True}}}) is None
++    assert boost_active({}) is None
++
++@pytest.mark.parametrize("duration", MANUAL_DURATIONS)
++def test_valid_duration(duration):
++    assert parse_manual_duration(duration) == duration
++    assert parse_manual_duration(str(duration)) == duration
++
++
++@pytest.mark.parametrize("duration", [None, 0, 60, 299, 901, 3900, 43201, 900.5, "invalid"])
++def test_invalid_duration(duration):
++    with pytest.raises(ValueError):
++        parse_manual_duration(duration)
