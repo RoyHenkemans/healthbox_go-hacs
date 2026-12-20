@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from homeassistant.components.fan import FanEntity, FanEntityFeature
 
-from .const import API_TO_PROFILE, PROFILE_TO_API
+from .const import (
+    API_TO_PROFILE,
+    BOOST_PRESET,
+    DEFAULT_MANUAL_DURATION,
+    MAX_MANUAL_PERCENTAGE,
+    PROFILE_TO_API,
+    parse_manual_duration,
+)
 from .entity import HealthboxGoEntity
-from .helpers import current_ventilation, normal_ventilation, room_value
+from .helpers import boost_active, current_ventilation, normal_ventilation, room_value
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
@@ -24,7 +31,7 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
         | FanEntityFeature.TURN_OFF
     )
     _attr_speed_count = 91
-    _attr_preset_modes = list(PROFILE_TO_API)
+    _attr_preset_modes = [*PROFILE_TO_API, BOOST_PRESET]
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator, "manual_ventilation")
@@ -40,13 +47,15 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
         else:
             value = current_ventilation(self.data)
         try:
-            return round(float(value))
+            return max(0, min(100, round(float(value))))
         except (TypeError, ValueError):
             return None
 
     @property
     def preset_mode(self) -> str | None:
-        """Return the automatic profile when no manual override is active."""
+        """Return Boost while active, otherwise the automatic profile or no preset."""
+        if boost_active(self.data):
+            return BOOST_PRESET
         if self.is_on:
             return None
         return API_TO_PROFILE.get(room_value(self.data, "profile"))
@@ -62,9 +71,17 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
             return
         if percentage is None:
             percentage = round(normal_ventilation(self.data) or 30)
-        # The fan UI uses the device's default manual duration (usually 15 min).
-        duration = int(room_value(self.data, "boost", "default_timeout", default=900))
-        duration = max(60, min(36000, duration))
+        # Normal manual ventilation uses the device default when valid.
+        # Never pass an indefinite, invalid or excessive timeout.
+        try:
+            duration = parse_manual_duration(
+                room_value(self.data, "boost", "default_timeout")
+            )
+        except ValueError:
+            duration = DEFAULT_MANUAL_DURATION
+        if percentage > 100:
+            percentage = min(percentage, MAX_MANUAL_PERCENTAGE)
+            duration = DEFAULT_MANUAL_DURATION
         await self.coordinator.async_write(
             self.coordinator.api.set_manual_override, percentage, duration
         )
@@ -79,7 +96,14 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
         await self.coordinator.async_write(self.coordinator.api.stop_manual_override)
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        """Stop a manual override and activate an automatic ventilation profile."""
+        """Activate boost or return to an automatic ventilation profile."""
+        if preset_mode == BOOST_PRESET:
+            await self.coordinator.async_write(
+                self.coordinator.api.set_manual_override,
+                MAX_MANUAL_PERCENTAGE,
+                DEFAULT_MANUAL_DURATION,
+            )
+            return
         if self.is_on:
             await self.coordinator.api.stop_manual_override()
         await self.coordinator.async_write(

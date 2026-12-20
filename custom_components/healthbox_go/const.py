@@ -19,6 +19,24 @@ PLATFORMS = [
 DEFAULT_SCAN_INTERVAL = timedelta(seconds=15)
 REQUEST_TIMEOUT = 10
 
+MAX_MANUAL_PERCENTAGE = 200
+BOOST_PRESET = "Boost"
+DEFAULT_MANUAL_DURATION = 15 * 60
+MAX_MANUAL_DURATION = 12 * 60 * 60
+MANUAL_DURATIONS = (
+    *range(5 * 60, 60 * 60 + 1, 5 * 60),
+    *range(2 * 60 * 60, MAX_MANUAL_DURATION + 1, 60 * 60),
+)
+
+
+def parse_manual_duration(value: object) -> int:
+    """Require one of the finite duration options in seconds."""
+    if isinstance(value, str) and value.isdecimal():
+        value = int(value)
+    if type(value) is not int or value not in MANUAL_DURATIONS:
+        raise ValueError("Duration must be 5–60 minutes in 5-minute steps or 1–12 hours in hourly steps")
+    return value
+
 PROFILE_TO_API = {"Eco": 0, "Health": 1, "Intensive": 2}
 API_TO_PROFILE = {value: key for key, value in PROFILE_TO_API.items()}
 RH_TO_API = {"Low": 1, "Standard": 3, "High": 5}

@@ -10,37 +10,104 @@
       "invalid_device": "Het apparaat gaf geen geldige Healthbox Go-informatie terug."
     },
     "step": {
-      "reconfigure": {"data": {"host": "Hostnaam of IP-adres"}, "description": "Vul het nieuwe lokale adres van deze Healthbox Go in.", "title": "Healthbox Go herconfigureren"},
-      "user": {"data": {"host": "Hostnaam of IP-adres"}, "description": "Vul het lokale IP-adres of de hostnaam van de Healthbox Go in.", "title": "Renson Healthbox Go toevoegen"}
+      "reconfigure": {
+        "data": {
+          "host": "Hostnaam of IP-adres"
+        },
+        "description": "Vul het nieuwe lokale adres van deze Healthbox Go in.",
+        "title": "Healthbox Go herconfigureren"
+      },
+      "user": {
+        "data": {
+          "host": "Hostnaam of IP-adres"
+        },
+        "description": "Vul het lokale IP-adres of de hostnaam van de Healthbox Go in.",
+        "title": "Renson Healthbox Go toevoegen"
+      }
     }
   },
   "entity": {
     "binary_sensor": {
-      "co2_calibration_error": {"name": "CO₂-kalibratieprobleem"},
-      "co2_error": {"name": "CO₂-sensorprobleem"},
-      "co2_flash_error": {"name": "CO₂-geheugenprobleem"},
-      "manual_override": {"name": "Handmatige override"}
+      "co2_calibration_error": {
+        "name": "CO₂-kalibratieprobleem"
+      },
+      "co2_error": {
+        "name": "CO₂-sensorprobleem"
+      },
+      "co2_flash_error": {
+        "name": "CO₂-geheugenprobleem"
+      },
+      "manual_override": {
+        "name": "Handmatige override"
+      },
+      "boost_active": {
+        "name": "Boost actief"
+      }
     },
-    "button": {"stop_manual_override": {"name": "Handmatige override stoppen"}},
-    "fan": {"manual_ventilation": {"name": "Handmatige ventilatie"}},
+    "button": {
+      "stop_manual_override": {
+        "name": "Handmatige override stoppen"
+      }
+    },
+    "fan": {
+      "manual_ventilation": {
+        "name": "Handmatige ventilatie"
+      }
+    },
     "number": {
-      "breeze_threshold": {"name": "Breeze-temperatuurgrens"},
-      "co2_threshold": {"name": "CO₂-grenswaarde"},
-      "normal_ventilation": {"name": "Normaal ventilatieniveau"},
-      "silent_reduction": {"name": "Extra stille reductie"}
+      "breeze_threshold": {
+        "name": "Breeze-temperatuurgrens"
+      },
+      "co2_threshold": {
+        "name": "CO₂-grenswaarde"
+      },
+      "normal_ventilation": {
+        "name": "Normaal ventilatieniveau"
+      },
+      "silent_reduction": {
+        "name": "Extra stille reductie"
+      }
     },
     "select": {
-      "profile": {"name": "Ventilatieprofiel", "state": {"Eco": "Eco", "Health": "Gezondheid", "Intensive": "Intens"}},
-      "rh_sensitivity": {"name": "Vochtgevoeligheid", "state": {"High": "Hoog", "Low": "Laag", "Standard": "Standaard"}}
+      "profile": {
+        "name": "Ventilatieprofiel",
+        "state": {
+          "Eco": "Eco",
+          "Health": "Gezondheid",
+          "Intensive": "Intens"
+        }
+      },
+      "rh_sensitivity": {
+        "name": "Vochtgevoeligheid",
+        "state": {
+          "High": "Hoog",
+          "Low": "Laag",
+          "Standard": "Standaard"
+        }
+      }
     },
     "sensor": {
-      "absolute_humidity": {"name": "Absolute luchtvochtigheid"},
-      "co2": {"name": "CO₂"},
-      "configured": {"name": "Configuratiestatus"},
-      "firmware": {"name": "Firmware"},
-      "manual_remaining": {"name": "Resterende handmatige override"},
-      "relative_humidity": {"name": "Relatieve luchtvochtigheid"},
-      "temperature": {"name": "Temperatuur"},
+      "absolute_humidity": {
+        "name": "Absolute luchtvochtigheid"
+      },
+      "co2": {
+        "name": "CO₂"
+      },
+      "configured": {
+        "name": "Configuratiestatus"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "manual_remaining": {
+        "name": "Resterende handmatige override"
+      },
+      "relative_humidity": {
+        "name": "Relatieve luchtvochtigheid"
+      },
+      "temperature": {
+        "name": "Temperatuur"
+      },
       "trigger": {
         "name": "Ventilatiereden",
         "state": {
@@ -54,19 +121,67 @@
           "other": "Overig"
         }
       },
-      "uptime": {"name": "Bedrijfstijd"},
-      "ventilation": {"name": "Actueel ventilatieniveau"},
-      "voc_index": {"name": "VOC-index"},
-      "wifi_rssi": {"name": "Wi-Fi-signaal"},
-      "wifi_status": {"name": "Wi-Fi-status"}
+      "uptime": {
+        "name": "Bedrijfstijd"
+      },
+      "ventilation": {
+        "name": "Actueel ventilatieniveau"
+      },
+      "voc_index": {
+        "name": "VOC-index"
+      },
+      "wifi_rssi": {
+        "name": "Wi-Fi-signaal"
+      },
+      "wifi_status": {
+        "name": "Wi-Fi-status"
+      }
     },
     "switch": {
-      "breeze": {"name": "Breeze"},
-      "silent": {"name": "Extra stille modus"}
+      "breeze": {
+        "name": "Breeze"
+      },
+      "silent": {
+        "name": "Extra stille modus"
+      }
     },
     "time": {
-      "silent_end": {"name": "Extra stil einde"},
-      "silent_start": {"name": "Extra stil begin"}
+      "silent_end": {
+        "name": "Extra stil einde"
+      },
+      "silent_start": {
+        "name": "Extra stil begin"
+      }
+    }
+  },
+  "services": {
+    "set_manual_override": {
+      "name": "Tijdelijke ventilatie instellen",
+      "description": "Stel de ventilatie tijdelijk in op 10–200% (boven 100% is boost).",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "Healthbox Go-apparaat."
+        },
+        "percentage": {
+          "name": "Percentage",
+          "description": "Ventilatieniveau (10–200). Boven 100 wordt boost ingeschakeld."
+        },
+        "duration": {
+          "name": "Duur",
+          "description": "Verplichte duur (5–60 minuten in stappen van 5 minuten, daarna 1–12 uur in stappen van een uur)."
+        }
+      }
+    },
+    "stop_manual_override": {
+      "name": "Tijdelijke ventilatie stoppen",
+      "description": "Stop de actieve handmatige ventilatie.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "Healthbox Go-apparaat."
+        }
+      }
     }
   }
 }

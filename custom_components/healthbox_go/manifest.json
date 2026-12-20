@@ -8,5 +8,5 @@
   "issue_tracker": "https://github.com/RoyHenkemans/healthbox_go-hacs/issues",
   "name": "Renson Healthbox Go",
   "requirements": ["renson-healthbox-go==0.1.2"],
-  "version": "0.1.2"
+  "version": "0.1.3"
 }

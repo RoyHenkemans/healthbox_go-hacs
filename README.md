@@ -17,14 +17,15 @@ API key.
 - Wi-Fi signal/status, uptime, firmware and CO2 diagnostics
 - Normal ventilation level (10–50%)
 - Eco, Health and Intensive profiles
-- Manual ventilation with percentage and duration up to 10 hours
+- Manual ventilation (10–200%, including boost above 100%) with duration up to 12 hours
+- Boost preset and binary sensor for boost status
 - CO2 threshold (500–2000 ppm) and humidity sensitivity
 - Breeze mode and temperature threshold
 - Extra quiet mode, reduction and daily start/end times
 
 ## Installation
 
-Version 0.1.2 requires Home Assistant 2026.8 or later for `UnitOfRatio`.
+Version 0.1.3 requires Home Assistant 2026.8 or later for `UnitOfRatio`.
 
 ### HACS custom repository
 
@@ -64,7 +65,7 @@ action: healthbox_go.set_manual_override
 data:
   device_id: YOUR_DEVICE_ID
   percentage: 50
-  duration: 600
+  duration: 900
 ```
 
 Turn the fan entity off to stop the override, or use:
@@ -75,7 +76,52 @@ data:
   device_id: YOUR_DEVICE_ID
 ```
 
-`duration` is measured in seconds and accepts 60–36000 (up to 10 hours).
+`duration` is required. In the action editor select a duration from the
+dropdown (default 15 minutes). YAML accepts the same duration in seconds:
+5–60 minutes in 5-minute steps, then 2–12 hours in hourly steps.
+Zero, omitted, out-of-range and nonstandard durations are rejected.
+
+### Boost and humidity automations
+
+The manual override action accepts 10–200%. Levels above 100% activate boost.
+The maximum boost level is 200%. The fan's standard percentage remains 0–100;
+select its **Boost** preset for 200% for the fixed default of 15 minutes.
+Use the manual override action for a different boost level or duration.
+
+In Home Assistant's Climate view, open the manual ventilation fan and choose
+**Boost** from its preset modes. If your dashboard tile only shows the normal
+speed slider, edit the fan tile and add the **Fan preset modes** feature
+(`fan-preset-modes`). The normal slider remains 0–100%. Select an automatic
+profile or turn off the manual fan to end boost early.
+The **Boost active** binary sensor reports whether the device has an active
+override above 100%. The **Manual override remaining** sensor exposes remaining
+seconds and **Current ventilation level** reports actual ventilation, including
+values above 100%.
+
+Example: boost for 15 minutes once relative humidity crosses 70%. Replace the
+example entity and device ID with the actual IDs of the same Healthbox in HA.
+
+```yaml
+alias: Bathroom ventilation boost
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.healthbox_go_relative_humidity
+    above: 70
+    for:
+      minutes: 1
+actions:
+  - action: healthbox_go.set_manual_override
+    data:
+      device_id: YOUR_DEVICE_ID
+      percentage: 200
+      duration: 900
+mode: single
+```
+
+The device ends the override automatically. A numeric-state trigger fires when
+the threshold is crossed, not repeatedly while humidity stays above it.
+The existing relative humidity sensor keeps its unique ID.
+Integration version 0.1.3 continues to use library version 0.1.2.
 
 ## Local API endpoints used
 

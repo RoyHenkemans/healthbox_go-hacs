@@ -27,6 +27,7 @@ from .helpers import (
     current_ventilation,
     global_value,
     nested,
+    relative_humidity,
     room_value,
 )
 
@@ -62,7 +63,7 @@ SENSORS = (
         device_class=SensorDeviceClass.HUMIDITY,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda d: constellation_value(d, "humidity"),
+        value_fn=relative_humidity,
     ),
     HealthboxSensorDescription(
         key="absolute_humidity",

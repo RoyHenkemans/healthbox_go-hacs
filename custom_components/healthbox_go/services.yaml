@@ -1,6 +1,6 @@
 set_manual_override:
   name: Set manual override
-  description: Temporarily set a ventilation percentage.
+  description: Temporarily set ventilation from 10–200% (above 100% is boost).
   fields:
     device_id:
       name: Device
@@ -15,20 +15,64 @@ set_manual_override:
       selector:
         number:
           min: 10
-          max: 100
+          max: 200
           step: 1
           unit_of_measurement: "%"
     duration:
       name: Duration
-      description: Duration in seconds, up to 10 hours.
+      description: Required duration, from 5 minutes to 12 hours.
       required: true
-      default: 600
+      default: "900"
       selector:
-        number:
-          min: 60
-          max: 36000
-          step: 60
-          unit_of_measurement: s
+        select:
+          mode: dropdown
+          options:
+            - label: "5 min"
+              value: "300"
+            - label: "10 min"
+              value: "600"
+            - label: "15 min"
+              value: "900"
+            - label: "20 min"
+              value: "1200"
+            - label: "25 min"
+              value: "1500"
+            - label: "30 min"
+              value: "1800"
+            - label: "35 min"
+              value: "2100"
+            - label: "40 min"
+              value: "2400"
+            - label: "45 min"
+              value: "2700"
+            - label: "50 min"
+              value: "3000"
+            - label: "55 min"
+              value: "3300"
+            - label: "1 h"
+              value: "3600"
+            - label: "2 h"
+              value: "7200"
+            - label: "3 h"
+              value: "10800"
+            - label: "4 h"
+              value: "14400"
+            - label: "5 h"
+              value: "18000"
+            - label: "6 h"
+              value: "21600"
+            - label: "7 h"
+              value: "25200"
+            - label: "8 h"
+              value: "28800"
+            - label: "9 h"
+              value: "32400"
+            - label: "10 h"
+              value: "36000"
+            - label: "11 h"
+              value: "39600"
+            - label: "12 h"
+              value: "43200"
 
 stop_manual_override:
   name: Stop manual override

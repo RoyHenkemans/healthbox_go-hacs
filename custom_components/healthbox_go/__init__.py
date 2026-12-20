@@ -12,7 +12,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import HealthboxGoApi, HealthboxGoError
-from .const import DOMAIN, PLATFORMS
+from .const import DOMAIN, MAX_MANUAL_PERCENTAGE, PLATFORMS, parse_manual_duration
 from .coordinator import HealthboxGoCoordinator
 
 HealthboxGoConfigEntry = ConfigEntry[HealthboxGoCoordinator]
@@ -83,8 +83,8 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         schema=vol.Schema(
             {
                 vol.Required("device_id"): str,
-                vol.Required("percentage"): vol.All(vol.Coerce(float), vol.Range(min=10, max=100)),
-                vol.Required("duration"): vol.All(vol.Coerce(int), vol.Range(min=60, max=36000)),
+                vol.Required("percentage"): vol.All(vol.Coerce(float), vol.Range(min=10, max=MAX_MANUAL_PERCENTAGE)),
+                vol.Required("duration"): vol.Coerce(parse_manual_duration),
             }
         ),
     )

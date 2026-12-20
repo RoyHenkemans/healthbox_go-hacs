@@ -32,6 +32,29 @@ def room_value(data: dict[str, Any], *path: str, default=None):
     return nested(data.get("room", {}), *path, default=default)
 
 
+def relative_humidity(data: dict[str, Any]) -> float | None:
+    """Read the RH sensor, not the absolute humidity sensor (same parameter name)."""
+    value = constellation_index_value(data, "sensor", "1", "humidity")
+    try:
+        humidity = float(value)
+    except (TypeError, ValueError):
+        return None
+    return humidity if 0 <= humidity <= 100 else None
+
+
+def boost_active(data: dict[str, Any]) -> bool | None:
+    """Return whether the device reports a manual level above 100%."""
+    enabled = room_value(data, "boost", "enable")
+    if enabled is None:
+        return None
+    if not enabled:
+        return False
+    try:
+        return float(room_value(data, "boost", "level")) > 100
+    except (TypeError, ValueError):
+        return None
+
+
 def current_ventilation(data: dict[str, Any]) -> float | None:
     flow = constellation_value(data, "flow_rate")
     nominal = room_value(data, "nominal")

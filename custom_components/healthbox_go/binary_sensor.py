@@ -13,7 +13,7 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.helpers.entity import EntityCategory
 
 from .entity import HealthboxGoEntity
-from .helpers import constellation_index_value, room_value
+from .helpers import boost_active, constellation_index_value, room_value
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -22,6 +22,11 @@ class HealthboxBinaryDescription(BinarySensorEntityDescription):
 
 
 BINARY_SENSORS = (
+    HealthboxBinaryDescription(
+        key="boost_active",
+        translation_key="boost_active",
+        value_fn=boost_active,
+    ),
     HealthboxBinaryDescription(
         key="manual_override",
         translation_key="manual_override",

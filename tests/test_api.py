@@ -27,6 +27,22 @@ async def test_write_mappings() -> None:
         {"enable": True, "level": 50.0, "timeout": 600, "remaining": 0},
     )
 
+    await api.set_manual_override(200, 900)
+    api.put.assert_awaited_with(
+        "/v1/decision/room/boost",
+        {"enable": True, "level": 200.0, "timeout": 900, "remaining": 0},
+    )
+    await api.set_manual_override(200, 43200)
+    api.put.assert_awaited_with(
+        "/v1/decision/room/boost",
+        {"enable": True, "level": 200.0, "timeout": 43200, "remaining": 0},
+    )
+    await api.stop_manual_override()
+    api.put.assert_awaited_with(
+        "/v1/decision/room/boost",
+        {"enable": False, "level": 0.0, "timeout": 0, "remaining": 0},
+    )
+
     await api.set_rh_sensitivity(5)
     api.put.assert_awaited_with(
         "/v1/decision/room/sensor_presets",

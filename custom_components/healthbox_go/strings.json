@@ -27,7 +27,8 @@
       "co2_calibration_error": {"name": "CO₂ calibration problem"},
       "co2_error": {"name": "CO₂ sensor problem"},
       "co2_flash_error": {"name": "CO₂ memory problem"},
-      "manual_override": {"name": "Manual override"}
+      "manual_override": {"name": "Manual override"},
+      "boost_active": {"name": "Boost active"}
     },
     "button": {"stop_manual_override": {"name": "Stop manual override"}},
     "fan": {"manual_ventilation": {"name": "Manual ventilation"}},
@@ -79,11 +80,11 @@
   },
   "services": {
     "set_manual_override": {
-      "description": "Temporarily set a ventilation percentage.",
+      "description": "Temporarily set ventilation from 10–200% (above 100% is boost).",
       "fields": {
         "device_id": {"description": "Healthbox Go device.", "name": "Device"},
-        "duration": {"description": "Duration in seconds (60–36000).", "name": "Duration"},
-        "percentage": {"description": "Ventilation percentage (10–100).", "name": "Percentage"}
+        "duration": {"description": "Required duration (5–60 minutes in 5-minute steps, then 1–12 hours in hourly steps).", "name": "Duration"},
+        "percentage": {"description": "Ventilation percentage (10–200). Values above 100 activate boost.", "name": "Percentage"}
       },
       "name": "Set manual override"
     },
