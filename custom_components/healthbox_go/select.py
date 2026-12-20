@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 
-from .const import API_TO_PROFILE, API_TO_RH, PROFILE_TO_API, RH_TO_API
+from .const import (
+    API_TO_PROFILE,
+    API_TO_RH,
+    CONF_MANUAL_DURATION,
+    DURATION_TO_OPTION,
+    MANUAL_DURATION_OPTIONS,
+    PROFILE_TO_API,
+    RH_TO_API,
+    configured_manual_duration,
+)
 from .entity import HealthboxGoEntity
 from .helpers import nested, room_value
 
@@ -14,8 +23,32 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         (
             HealthboxProfileSelect(entry.runtime_data),
             HealthboxRhSelect(entry.runtime_data),
+            HealthboxManualDurationSelect(entry),
         )
     )
+
+
+class HealthboxManualDurationSelect(HealthboxGoEntity, SelectEntity):
+    """Persist the chosen maximum time for manual ventilation for this device."""
+
+    _attr_translation_key = "manual_duration"
+    _attr_options = list(MANUAL_DURATION_OPTIONS)
+    _attr_icon = "mdi:timer-outline"
+
+    def __init__(self, entry) -> None:
+        super().__init__(entry.runtime_data, "manual_duration")
+        self._entry = entry
+
+    @property
+    def current_option(self) -> str:
+        return DURATION_TO_OPTION[configured_manual_duration(self._entry.options)]
+
+    async def async_select_option(self, option: str) -> None:
+        self.hass.config_entries.async_update_entry(
+            self._entry,
+            options={**self._entry.options, CONF_MANUAL_DURATION: MANUAL_DURATION_OPTIONS[option]},
+        )
+        self.async_write_ha_state()
 
 
 class HealthboxProfileSelect(HealthboxGoEntity, SelectEntity):

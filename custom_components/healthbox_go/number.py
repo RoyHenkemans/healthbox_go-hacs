@@ -14,8 +14,9 @@ from homeassistant.components.number import (
 from homeassistant.const import PERCENTAGE, UnitOfRatio, UnitOfTemperature
 from homeassistant.helpers.entity import EntityCategory
 
+from .const import MAX_MANUAL_PERCENTAGE, configured_manual_duration
 from .entity import HealthboxGoEntity
-from .helpers import nested, normal_ventilation, room_value
+from .helpers import manual_ventilation_level, nested, normal_ventilation, room_value
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -78,9 +79,10 @@ NUMBERS = (
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    async_add_entities(
-        HealthboxGoNumber(entry.runtime_data, description) for description in NUMBERS
-    )
+    async_add_entities([
+        *(HealthboxGoNumber(entry.runtime_data, description) for description in NUMBERS),
+        HealthboxManualVentilationNumber(entry),
+    ])
 
 
 class HealthboxGoNumber(HealthboxGoEntity, NumberEntity):
@@ -115,6 +117,35 @@ class HealthboxGoNumber(HealthboxGoEntity, NumberEntity):
             await self.coordinator.async_write(
                 api.set_silent, self.data.get("silent"), reduction=abs(value)
             )
+
+
+class HealthboxManualVentilationNumber(HealthboxGoEntity, NumberEntity):
+    """Use the actual device percentage rather than HA's 0–100 fan scale."""
+
+    _attr_translation_key = "temporary_ventilation"
+    _attr_native_min_value = 10
+    _attr_native_max_value = MAX_MANUAL_PERCENTAGE
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_mode = NumberMode.SLIDER
+    _attr_icon = "mdi:fan"
+
+    def __init__(self, entry) -> None:
+        super().__init__(entry.runtime_data, "temporary_ventilation")
+        self._entry = entry
+
+    @property
+    def native_value(self) -> float | None:
+        return manual_ventilation_level(self.data)
+
+    async def async_set_native_value(self, value: float) -> None:
+        if not 10 <= value <= MAX_MANUAL_PERCENTAGE:
+            raise ValueError("Ventilation must be between 10 and 200 percent")
+        await self.coordinator.async_write(
+            self.coordinator.api.set_manual_override,
+            value,
+            configured_manual_duration(self._entry.options),
+        )
 
 
 def _negative_reduction(value: Any) -> float | None:

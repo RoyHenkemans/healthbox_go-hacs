@@ -25,7 +25,7 @@ API key.
 
 ## Installation
 
-Version 0.1.3 requires Home Assistant 2026.8 or later for `UnitOfRatio`.
+Version 0.1.4 requires Home Assistant 2026.8 or later for `UnitOfRatio`.
 
 ### HACS custom repository
 
@@ -57,8 +57,7 @@ package index. Then:
 
 ## Manual ventilation actions
 
-The `fan` entity starts a manual override using the Healthbox's configured
-default duration. For an exact duration, use the integration action:
+The manual ventilation controls use the duration selected in Home Assistant (15 minutes by default). For an exact duration, use the integration action:
 
 ```yaml
 action: healthbox_go.set_manual_override
@@ -83,16 +82,30 @@ Zero, omitted, out-of-range and nonstandard durations are rejected.
 
 ### Boost and humidity automations
 
-The manual override action accepts 10–200%. Levels above 100% activate boost.
-The maximum boost level is 200%. The fan's standard percentage remains 0–100;
-select its **Boost** preset for 200% for the fixed default of 15 minutes.
-Use the manual override action for a different boost level or duration.
+Each Healthbox now has a **Temporary ventilation** number slider (10–200%)
+and a **Temporary ventilation duration** selector (5 minutes to 12 hours;
+default 15 minutes). Set the duration first and then move the slider to
+the desired percentage, for example 150%. Any change starts a timed manual
+override. Above 100% is simply a higher ventilation level; no extra mode
+needs to be activated. The duration is stored separately for each Healthbox
+in the HA config entry. Changing the duration only affects the next override.
+While automatic mode is active, the slider shows the default manual level
+(not the live airflow). Use **Current ventilation level** for live airflow
+and **Manual override** or **Boost active** to check if the override is active.
 
-In Home Assistant's Climate view, open the manual ventilation fan and choose
-**Boost** from its preset modes. If your dashboard tile only shows the normal
-speed slider, edit the fan tile and add the **Fan preset modes** feature
-(`fan-preset-modes`). The normal slider remains 0–100%. Select an automatic
-profile or turn off the manual fan to end boost early.
+To automate, use the standard **Number: Set value** action (`number.set_value`)
+with the Temporary ventilation number entity and a value of 150 or 200.
+The selected duration is applied automatically. Use
+`healthbox_go.set_manual_override` to specify percentage and duration together
+in one action; it accepts 10–200%.
+
+The standard Home Assistant fan percentage is still limited to 0–100%;
+the climate fan pop-up cannot extend that scale. The **Boost** preset is a
+shortcut to 200% for the configured duration; existing fan controls remain
+available. Add the Temporary ventilation number and duration selector to
+the Climate dashboard as separate controls, or use them on the device page.
+Turn off the manual fan to stop the override early.
+
 The **Boost active** binary sensor reports whether the device has an active
 override above 100%. The **Manual override remaining** sensor exposes remaining
 seconds and **Current ventilation level** reports actual ventilation, including
@@ -121,7 +134,7 @@ mode: single
 The device ends the override automatically. A numeric-state trigger fires when
 the threshold is crossed, not repeatedly while humidity stays above it.
 The existing relative humidity sensor keeps its unique ID.
-Integration version 0.1.3 continues to use library version 0.1.2.
+Integration version 0.1.4 continues to use library version 0.1.2.
 
 ## Local API endpoints used
 

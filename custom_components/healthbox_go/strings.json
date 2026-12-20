@@ -11,12 +11,16 @@
     },
     "step": {
       "reconfigure": {
-        "data": {"host": "Host or IP address"},
+        "data": {
+          "host": "Host or IP address"
+        },
         "description": "Enter the new local address of this Healthbox Go.",
         "title": "Reconfigure Healthbox Go"
       },
       "user": {
-        "data": {"host": "Host or IP address"},
+        "data": {
+          "host": "Host or IP address"
+        },
         "description": "Enter the local IP address or hostname of the Healthbox Go.",
         "title": "Add Renson Healthbox Go"
       }
@@ -24,32 +28,92 @@
   },
   "entity": {
     "binary_sensor": {
-      "co2_calibration_error": {"name": "CO₂ calibration problem"},
-      "co2_error": {"name": "CO₂ sensor problem"},
-      "co2_flash_error": {"name": "CO₂ memory problem"},
-      "manual_override": {"name": "Manual override"},
-      "boost_active": {"name": "Boost active"}
+      "co2_calibration_error": {
+        "name": "CO₂ calibration problem"
+      },
+      "co2_error": {
+        "name": "CO₂ sensor problem"
+      },
+      "co2_flash_error": {
+        "name": "CO₂ memory problem"
+      },
+      "manual_override": {
+        "name": "Manual override"
+      },
+      "boost_active": {
+        "name": "Boost active"
+      }
     },
-    "button": {"stop_manual_override": {"name": "Stop manual override"}},
-    "fan": {"manual_ventilation": {"name": "Manual ventilation"}},
+    "button": {
+      "stop_manual_override": {
+        "name": "Stop manual override"
+      }
+    },
+    "fan": {
+      "manual_ventilation": {
+        "name": "Manual ventilation"
+      }
+    },
     "number": {
-      "breeze_threshold": {"name": "Breeze temperature threshold"},
-      "co2_threshold": {"name": "CO₂ threshold"},
-      "normal_ventilation": {"name": "Normal ventilation level"},
-      "silent_reduction": {"name": "Extra quiet reduction"}
+      "breeze_threshold": {
+        "name": "Breeze temperature threshold"
+      },
+      "co2_threshold": {
+        "name": "CO₂ threshold"
+      },
+      "normal_ventilation": {
+        "name": "Normal ventilation level"
+      },
+      "silent_reduction": {
+        "name": "Extra quiet reduction"
+      },
+      "temporary_ventilation": {
+        "name": "Temporary ventilation"
+      }
     },
     "select": {
-      "profile": {"name": "Ventilation profile", "state": {"Eco": "Eco", "Health": "Health", "Intensive": "Intensive"}},
-      "rh_sensitivity": {"name": "Humidity sensitivity", "state": {"High": "High", "Low": "Low", "Standard": "Standard"}}
+      "profile": {
+        "name": "Ventilation profile",
+        "state": {
+          "Eco": "Eco",
+          "Health": "Health",
+          "Intensive": "Intensive"
+        }
+      },
+      "rh_sensitivity": {
+        "name": "Humidity sensitivity",
+        "state": {
+          "High": "High",
+          "Low": "Low",
+          "Standard": "Standard"
+        }
+      },
+      "manual_duration": {
+        "name": "Temporary ventilation duration"
+      }
     },
     "sensor": {
-      "absolute_humidity": {"name": "Absolute humidity"},
-      "co2": {"name": "CO₂"},
-      "configured": {"name": "Configured state"},
-      "firmware": {"name": "Firmware"},
-      "manual_remaining": {"name": "Manual override remaining"},
-      "relative_humidity": {"name": "Relative humidity"},
-      "temperature": {"name": "Temperature"},
+      "absolute_humidity": {
+        "name": "Absolute humidity"
+      },
+      "co2": {
+        "name": "CO₂"
+      },
+      "configured": {
+        "name": "Configured state"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "manual_remaining": {
+        "name": "Manual override remaining"
+      },
+      "relative_humidity": {
+        "name": "Relative humidity"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
       "trigger": {
         "name": "Ventilation reason",
         "state": {
@@ -63,34 +127,66 @@
           "other": "Other"
         }
       },
-      "uptime": {"name": "Uptime"},
-      "ventilation": {"name": "Current ventilation level"},
-      "voc_index": {"name": "VOC index"},
-      "wifi_rssi": {"name": "Wi-Fi signal"},
-      "wifi_status": {"name": "Wi-Fi status"}
+      "uptime": {
+        "name": "Uptime"
+      },
+      "ventilation": {
+        "name": "Current ventilation level"
+      },
+      "voc_index": {
+        "name": "VOC index"
+      },
+      "wifi_rssi": {
+        "name": "Wi-Fi signal"
+      },
+      "wifi_status": {
+        "name": "Wi-Fi status"
+      }
     },
     "switch": {
-      "breeze": {"name": "Breeze"},
-      "silent": {"name": "Extra quiet mode"}
+      "breeze": {
+        "name": "Breeze"
+      },
+      "silent": {
+        "name": "Extra quiet mode"
+      }
     },
     "time": {
-      "silent_end": {"name": "Extra quiet end"},
-      "silent_start": {"name": "Extra quiet start"}
+      "silent_end": {
+        "name": "Extra quiet end"
+      },
+      "silent_start": {
+        "name": "Extra quiet start"
+      }
     }
   },
   "services": {
     "set_manual_override": {
       "description": "Temporarily set ventilation from 10–200% (above 100% is boost).",
       "fields": {
-        "device_id": {"description": "Healthbox Go device.", "name": "Device"},
-        "duration": {"description": "Required duration (5–60 minutes in 5-minute steps, then 1–12 hours in hourly steps).", "name": "Duration"},
-        "percentage": {"description": "Ventilation percentage (10–200). Values above 100 activate boost.", "name": "Percentage"}
+        "device_id": {
+          "description": "Healthbox Go device.",
+          "name": "Device"
+        },
+        "duration": {
+          "description": "Required duration (5–60 minutes in 5-minute steps, then 1–12 hours in hourly steps).",
+          "name": "Duration"
+        },
+        "percentage": {
+          "description": "Ventilation percentage (10–200). Values above 100 activate boost.",
+          "name": "Percentage"
+        }
       },
       "name": "Set manual override"
     },
     "stop_manual_override": {
       "description": "Stop the active manual ventilation override.",
-      "fields": {"device_id": {"description": "Healthbox Go device.", "name": "Device"}},
+      "fields": {
+        "device_id": {
+          "description": "Healthbox Go device.",
+          "name": "Device"
+        }
+      },
       "name": "Stop manual override"
     }
   }

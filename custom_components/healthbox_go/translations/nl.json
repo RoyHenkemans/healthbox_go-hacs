@@ -66,6 +66,9 @@
       },
       "silent_reduction": {
         "name": "Extra stille reductie"
+      },
+      "temporary_ventilation": {
+        "name": "Tijdelijke ventilatie"
       }
     },
     "select": {
@@ -84,6 +87,9 @@
           "Low": "Laag",
           "Standard": "Standaard"
         }
+      },
+      "manual_duration": {
+        "name": "Duur tijdelijke ventilatie"
       }
     },
     "sensor": {

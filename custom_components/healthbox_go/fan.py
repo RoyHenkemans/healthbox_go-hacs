@@ -7,17 +7,16 @@ from homeassistant.components.fan import FanEntity, FanEntityFeature
 from .const import (
     API_TO_PROFILE,
     BOOST_PRESET,
-    DEFAULT_MANUAL_DURATION,
     MAX_MANUAL_PERCENTAGE,
     PROFILE_TO_API,
-    parse_manual_duration,
+    configured_manual_duration,
 )
 from .entity import HealthboxGoEntity
 from .helpers import boost_active, current_ventilation, normal_ventilation, room_value
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    async_add_entities([HealthboxGoFan(entry.runtime_data)])
+    async_add_entities([HealthboxGoFan(entry)])
 
 
 class HealthboxGoFan(HealthboxGoEntity, FanEntity):
@@ -33,8 +32,9 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
     _attr_speed_count = 91
     _attr_preset_modes = [*PROFILE_TO_API, BOOST_PRESET]
 
-    def __init__(self, coordinator) -> None:
-        super().__init__(coordinator, "manual_ventilation")
+    def __init__(self, entry) -> None:
+        super().__init__(entry.runtime_data, "manual_ventilation")
+        self._entry = entry
 
     @property
     def is_on(self) -> bool:
@@ -69,19 +69,14 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
         if preset_mode is not None:
             await self.async_set_preset_mode(preset_mode)
             return
+        if percentage == 0:
+            await self.async_turn_off()
+            return
         if percentage is None:
             percentage = round(normal_ventilation(self.data) or 30)
-        # Normal manual ventilation uses the device default when valid.
-        # Never pass an indefinite, invalid or excessive timeout.
-        try:
-            duration = parse_manual_duration(
-                room_value(self.data, "boost", "default_timeout")
-            )
-        except ValueError:
-            duration = DEFAULT_MANUAL_DURATION
-        if percentage > 100:
-            percentage = min(percentage, MAX_MANUAL_PERCENTAGE)
-            duration = DEFAULT_MANUAL_DURATION
+        # Use the same per-device, bounded duration as the 10–200% slider.
+        duration = configured_manual_duration(self._entry.options)
+        percentage = max(10, min(percentage, MAX_MANUAL_PERCENTAGE))
         await self.coordinator.async_write(
             self.coordinator.api.set_manual_override, percentage, duration
         )
@@ -101,7 +96,7 @@ class HealthboxGoFan(HealthboxGoEntity, FanEntity):
             await self.coordinator.async_write(
                 self.coordinator.api.set_manual_override,
                 MAX_MANUAL_PERCENTAGE,
-                DEFAULT_MANUAL_DURATION,
+                configured_manual_duration(self._entry.options),
             )
             return
         if self.is_on:

@@ -42,6 +42,20 @@ def relative_humidity(data: dict[str, Any]) -> float | None:
     return humidity if 0 <= humidity <= 100 else None
 
 
+def manual_ventilation_level(data: dict[str, Any]) -> float | None:
+    """Expose the actual override level; in automatic mode show the device default."""
+    enabled = room_value(data, "boost", "enable")
+    if enabled is None:
+        return None
+    key = "level" if enabled else "default_level"
+    value = room_value(data, "boost", key, default=100 if not enabled else None)
+    try:
+        percentage = float(value)
+    except (TypeError, ValueError):
+        return None
+    return percentage if 10 <= percentage <= 200 else None
+
+
 def boost_active(data: dict[str, Any]) -> bool | None:
     """Return whether the device reports a manual level above 100%."""
     enabled = room_value(data, "boost", "enable")
